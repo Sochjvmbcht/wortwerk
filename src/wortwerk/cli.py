@@ -65,6 +65,7 @@ def _run_questions(
     answers: Optional[list[str]],
     out: TextIO,
     input_fn: Callable[[str], str],
+    on_answer: Optional[Callable[[Word, bool], None]] = None,
 ) -> list[tuple[Word, bool]]:
     """Ask (word, mode) questions; mode is 'article' or 'translation'."""
 
@@ -86,6 +87,8 @@ def _run_questions(
         else:
             correct = check_translation(answer, word.meaning)
             expected = word.meaning
+        if on_answer is not None:
+            on_answer(word, correct)
         if correct:
             print("   ✓ Correct!", file=out)
         else:
@@ -132,10 +135,16 @@ def cmd_review(args: argparse.Namespace, out: TextIO, input_fn: Callable[[str], 
         return 0
     print(f"{len(due)} card(s) due for review.", file=out)
     questions = [(word, "translation" if i % 2 else "article") for i, word in enumerate(due)]
-    results = _run_questions(questions, _scripted_answers(args.answers), out, input_fn)
-    for word, correct in results:
+    updates: list[str] = []
+
+    def record_answer(word: Word, correct: bool) -> None:
+        # A session can cross midnight. Schedule each card on its answer day.
         card = state.record(word, correct)
-        print(f"   {word.with_article}: box {card.box}, next due {card.due}", file=out)
+        updates.append(f"   {word.with_article}: box {card.box}, next due {card.due}")
+
+    results = _run_questions(questions, _scripted_answers(args.answers), out, input_fn, record_answer)
+    for update in updates:
+        print(update, file=out)
     if results:
         state.save(state_path)
     _score_line(results, out)
@@ -160,6 +169,8 @@ def cmd_stats(args: argparse.Namespace, out: TextIO, input_fn: Callable[[str], s
         accuracy_text = f"{accuracy:.0%}" if accuracy is not None else "n/a"
         boxes = summary["boxes"]
         print(f"Review state: {summary['tracked']} tracked, {summary['due']} due today", file=out)
+        streak = summary["streak"]
+        print(f"  Review streak: {streak} {'day' if streak == 1 else 'days'}", file=out)
         print(
             "  Boxes: " + ", ".join(f"box {box}: {count}" for box, count in boxes.items()),
             file=out,

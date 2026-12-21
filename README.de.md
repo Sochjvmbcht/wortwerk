@@ -116,6 +116,12 @@ Vocabulary: 101 words
 Review state: no reviews yet — run `wortwerk review` to start.
 ```
 
+Nach der ersten Wiederholung zeigt `stats` auch an, an wie vielen Tagen
+in Folge du geübt hast. Sobald du in `review` eine Karte beantwortest,
+zählt der Tag – auch bei einer falschen Antwort. Ein ganzer Tag ohne
+Wiederholung unterbricht die Serie. Bei älteren Speicherständen bleiben
+die Karten erhalten und die Serie beginnt mit der nächsten Wiederholung.
+
 ### Eigene Wörter hinzufügen
 
 Erstelle eine CSV-Datei mit der Kopfzeile

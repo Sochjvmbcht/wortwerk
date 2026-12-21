@@ -108,6 +108,11 @@ Vocabulary: 101 words
 Review state: no reviews yet — run `wortwerk review` to start.
 ```
 
+After your first review, `stats` also shows your review streak. Answering
+one or more cards in `review` counts once per day, even if you get them
+wrong. A full day without a review resets the streak. Existing state files
+keep their cards and start counting from the next review.
+
 ### Add your own words
 
 Create a CSV file with the header

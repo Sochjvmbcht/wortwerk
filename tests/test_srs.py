@@ -42,6 +42,38 @@ class LeitnerTests(unittest.TestCase):
         self.assertEqual(intervals, sorted(intervals))
 
 
+class StreakTests(unittest.TestCase):
+    def test_counts_days_not_cards_or_correct_answers(self):
+        state = ReviewState()
+        first, second = builtin_words()[:2]
+        self.assertEqual(state.summary(TODAY)["streak"], 0)
+        state.record(first, False, date(2026, 12, 31))
+        state.record(second, True, date(2026, 12, 31))
+        self.assertEqual(state.summary(date(2027, 1, 1))["streak"], 1)
+
+        loaded = ReviewState.from_dict(state.to_dict())
+        loaded.record(first, False, date(2027, 1, 1))
+        self.assertEqual(loaded.summary(date(2027, 1, 1))["streak"], 2)
+
+    def test_missed_day_expires_streak_before_next_review(self):
+        state = ReviewState()
+        word = builtin_words()[0]
+        state.record(word, True, TODAY)
+        later = date(2026, 12, 23)
+        self.assertEqual(state.summary(later)["streak"], 0)
+        state.record(word, False, later)
+        self.assertEqual(state.summary(later)["streak"], 1)
+
+    def test_legacy_state_preserves_cards(self):
+        word = builtin_words()[0]
+        old = {"cards": {word.word: {"box": 2, "correct": 1, "last_reviewed": "2026-12-20"}}}
+        state = ReviewState.from_dict(old)
+        self.assertEqual(state.cards[word.word].box, 2)
+        self.assertEqual(state.summary(TODAY)["correct"], 1)
+        state.record(word, True, TODAY)
+        self.assertEqual(state.summary(TODAY)["streak"], 1)
+
+
 class DueSelectionTests(unittest.TestCase):
     def test_new_words_are_due(self):
         words = builtin_words("A1")[:3]

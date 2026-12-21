@@ -33,6 +33,14 @@ class CardState:
 @dataclass
 class ReviewState:
     cards: dict[str, CardState] = field(default_factory=dict)
+    last_review_day: Optional[date] = None
+    streak: int = 0
+
+    def current_streak(self, today: date) -> int:
+        """A review yesterday still counts until today is over."""
+        if self.last_review_day is None or (today - self.last_review_day).days not in (0, 1):
+            return 0
+        return self.streak
 
     def card_for(self, word: Word) -> CardState:
         return self.cards.setdefault(word.word, CardState())
@@ -50,6 +58,9 @@ class ReviewState:
             card.incorrect += 1
         card.due = (today + timedelta(days=BOX_INTERVALS[card.box])).isoformat()
         card.last_reviewed = today.isoformat()
+        if self.last_review_day != today:
+            self.streak = self.current_streak(today) + 1
+            self.last_review_day = today
         return card
 
     def due_words(
@@ -85,6 +96,7 @@ class ReviewState:
         total = correct + incorrect
         return {
             "tracked": len(self.cards),
+            "streak": self.current_streak(today),
             "due": due,
             "boxes": boxes,
             "correct": correct,
@@ -93,7 +105,11 @@ class ReviewState:
         }
 
     def to_dict(self) -> dict[str, object]:
-        return {"cards": {name: asdict(card) for name, card in sorted(self.cards.items())}}
+        return {
+            "cards": {name: asdict(card) for name, card in sorted(self.cards.items())},
+            "last_review_day": self.last_review_day.isoformat() if self.last_review_day else None,
+            "streak": self.streak,
+        }
 
     @classmethod
     def from_dict(cls, data: object) -> "ReviewState":
@@ -113,7 +129,12 @@ class ReviewState:
                 incorrect=int(raw.get("incorrect", 0)),
                 last_reviewed=raw.get("last_reviewed"),
             )
-        return cls(cards=cards)
+        last_day = data.get("last_review_day")
+        return cls(
+            cards=cards,
+            last_review_day=date.fromisoformat(last_day) if last_day else None,
+            streak=int(data.get("streak", 0)),
+        )
 
     @classmethod
     def load(cls, path: Path) -> "ReviewState":
