@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import sys
 from collections import Counter
@@ -26,6 +27,25 @@ from .vocabulary import (
 
 DEFAULT_STATE = Path.home() / ".wortwerk" / "state.json"
 DEFAULT_DECK = Path("wortwerk-deck.json")
+
+GREEN = "\033[32m"
+RED = "\033[31m"
+RESET = "\033[0m"
+
+
+def _use_color(out: TextIO, no_color: bool = False) -> bool:
+    """Colour only on a real terminal, unless --no-color or NO_COLOR says no.
+
+    Follows https://no-color.org: the mere presence of NO_COLOR disables it.
+    """
+    if no_color or "NO_COLOR" in os.environ:
+        return False
+    isatty = getattr(out, "isatty", None)
+    return bool(isatty and isatty())
+
+
+def _colorize(text: str, code: str, enabled: bool) -> str:
+    return f"{code}{text}{RESET}" if enabled else text
 
 
 def _load_words(deck_path: Optional[str]) -> list[Word]:
@@ -65,6 +85,7 @@ def _run_questions(
     answers: Optional[list[str]],
     out: TextIO,
     input_fn: Callable[[str], str],
+    color: bool = False,
 ) -> list[tuple[Word, bool]]:
     """Ask (word, mode) questions; mode is 'article' or 'translation'."""
 
@@ -87,9 +108,9 @@ def _run_questions(
             correct = check_translation(answer, word.meaning)
             expected = word.meaning
         if correct:
-            print("   ✓ Correct!", file=out)
+            print(_colorize("   ✓ Correct!", GREEN, color), file=out)
         else:
-            print(f"   ✗ Not quite — correct answer: {expected}", file=out)
+            print(_colorize(f"   ✗ Not quite — correct answer: {expected}", RED, color), file=out)
         if word.example:
             print(f"   Example: {word.example}", file=out)
         results.append((word, correct))
@@ -117,7 +138,10 @@ def cmd_quiz(args: argparse.Namespace, out: TextIO, input_fn: Callable[[str], st
         else:
             mode = args.mode
         questions.append((word, mode))
-    results = _run_questions(questions, _scripted_answers(args.answers), out, input_fn)
+    results = _run_questions(
+        questions, _scripted_answers(args.answers), out, input_fn,
+        color=_use_color(out, args.no_color),
+    )
     _score_line(results, out)
     return 0
 
@@ -132,7 +156,10 @@ def cmd_review(args: argparse.Namespace, out: TextIO, input_fn: Callable[[str], 
         return 0
     print(f"{len(due)} card(s) due for review.", file=out)
     questions = [(word, "translation" if i % 2 else "article") for i, word in enumerate(due)]
-    results = _run_questions(questions, _scripted_answers(args.answers), out, input_fn)
+    results = _run_questions(
+        questions, _scripted_answers(args.answers), out, input_fn,
+        color=_use_color(out, args.no_color),
+    )
     for word, correct in results:
         card = state.record(word, correct)
         print(f"   {word.with_article}: box {card.box}, next due {card.due}", file=out)
@@ -169,6 +196,8 @@ def cmd_stats(args: argparse.Namespace, out: TextIO, input_fn: Callable[[str], s
             f"(accuracy {accuracy_text})",
             file=out,
         )
+        streak = summary["streak"]
+        print(f"  Review streak: {streak} day(s)", file=out)
     else:
         print("Review state: no reviews yet — run `wortwerk review` to start.", file=out)
     return 0
@@ -223,6 +252,13 @@ def build_parser() -> argparse.ArgumentParser:
     def add_deck(p: argparse.ArgumentParser) -> None:
         p.add_argument("--deck", help="custom deck JSON file to merge with the built-in words")
 
+    def add_no_color(p: argparse.ArgumentParser) -> None:
+        p.add_argument(
+            "--no-color",
+            action="store_true",
+            help="disable coloured feedback (also disabled by the NO_COLOR env var)",
+        )
+
     def add_level(p: argparse.ArgumentParser) -> None:
         p.add_argument("--level", choices=LEVELS, help="only use words at this CEFR level")
 
@@ -236,6 +272,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="semicolon-separated answers for a non-interactive, scripted session",
     )
     add_deck(quiz)
+    add_no_color(quiz)
     quiz.set_defaults(func=cmd_quiz)
 
     review = sub.add_parser("review", help="review due cards with Leitner spaced repetition")
@@ -247,6 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="semicolon-separated answers for a non-interactive, scripted session",
     )
     add_deck(review)
+    add_no_color(review)
     review.set_defaults(func=cmd_review)
 
     stats = sub.add_parser("stats", help="show vocabulary and review statistics")
