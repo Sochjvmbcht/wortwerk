@@ -88,3 +88,50 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ColourTests(unittest.TestCase):
+    def _tty_run(self, argv, env=None):
+        import os
+        from unittest import mock
+        class Tty(io.StringIO):
+            def isatty(self):
+                return True
+        out = Tty()
+        with mock.patch.dict(os.environ, env or {}, clear=False):
+            if env is None:
+                os.environ.pop("NO_COLOR", None)
+            code = main(argv, out=out, input_fn=lambda prompt: "")
+        return code, out.getvalue()
+
+    def _quiz_argv(self, extra=()):
+        return ["quiz", "--mode", "article", "--level", "A1", "--count", "1",
+                "--seed", "7", "--answers", "der", *extra]
+
+    def test_colour_on_tty_by_default(self):
+        code, output = self._tty_run(self._quiz_argv())
+        self.assertEqual(code, 0)
+        self.assertIn("\033[", output)
+
+    def test_no_color_flag_disables_colour(self):
+        code, output = self._tty_run(self._quiz_argv(["--no-color"]))
+        self.assertEqual(code, 0)
+        self.assertNotIn("\033[", output)
+
+    def test_no_color_env_disables_colour(self):
+        code, output = self._tty_run(self._quiz_argv(), env={"NO_COLOR": "1"})
+        self.assertEqual(code, 0)
+        self.assertNotIn("\033[", output)
+
+    def test_plain_output_when_not_a_tty(self):
+        code, output = run(self._quiz_argv())
+        self.assertEqual(code, 0)
+        self.assertNotIn("\033[", output)
+
+    def test_stats_shows_review_streak(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "state.json"
+            run(["review", "--count", "1", "--state", str(state_path), "--answers", "der"])
+            code, output = run(["stats", "--state", str(state_path)])
+        self.assertEqual(code, 0)
+        self.assertIn("Review streak: 1 day(s)", output)
