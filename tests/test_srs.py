@@ -91,3 +91,50 @@ class PersistenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StreakTests(unittest.TestCase):
+    def setUp(self):
+        self.word = builtin_words()[0]
+        self.state = ReviewState()
+
+    def test_streak_starts_and_same_day_does_not_double_count(self):
+        self.state.record(self.word, correct=True, today=TODAY)
+        self.state.record(self.word, correct=False, today=TODAY)
+        self.assertEqual(self.state.current_streak(TODAY), 1)
+
+    def test_streak_increments_on_consecutive_days(self):
+        from datetime import timedelta
+        for offset in range(3):
+            self.state.record(self.word, correct=True, today=TODAY + timedelta(days=offset))
+        self.assertEqual(self.state.current_streak(TODAY + timedelta(days=2)), 3)
+        # Still current the next morning, before reviewing.
+        self.assertEqual(self.state.current_streak(TODAY + timedelta(days=3)), 3)
+
+    def test_streak_resets_after_missed_day(self):
+        from datetime import timedelta
+        self.state.record(self.word, correct=True, today=TODAY)
+        self.state.record(self.word, correct=True, today=TODAY + timedelta(days=1))
+        self.assertEqual(self.state.current_streak(TODAY + timedelta(days=3)), 0)
+        self.state.record(self.word, correct=True, today=TODAY + timedelta(days=3))
+        self.assertEqual(self.state.current_streak(TODAY + timedelta(days=3)), 1)
+
+    def test_streak_persists_and_old_state_files_load(self):
+        self.state.record(self.word, correct=True, today=TODAY)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state.json"
+            self.state.save(path)
+            loaded = ReviewState.load(path)
+            self.assertEqual(loaded.current_streak(TODAY), 1)
+            # Pre-streak format: only a "cards" object.
+            import json
+            old = {"cards": {self.word.word: {"box": 2, "due": "2026-12-24",
+                    "correct": 1, "incorrect": 0, "last_reviewed": TODAY.isoformat()}}}
+            path.write_text(json.dumps(old), encoding="utf-8")
+            loaded_old = ReviewState.load(path)
+        self.assertEqual(loaded_old.cards[self.word.word].box, 2)
+        self.assertEqual(loaded_old.current_streak(TODAY), 1)
+
+    def test_summary_includes_streak(self):
+        self.state.record(self.word, correct=True, today=TODAY)
+        self.assertEqual(self.state.summary(today=TODAY)["streak"], 1)
