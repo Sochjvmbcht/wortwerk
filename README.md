@@ -22,7 +22,10 @@ onSET or any exam provider.
 - **Quiz modes** — article (`der/die/das`), translation, or mixed, with an
   A1/A2/B1 level filter and a reproducible `--seed`
 - **Leitner spaced repetition** — five boxes with growing review intervals,
-  persisted to a plain JSON state file you can inspect or back up
+  persisted to a plain JSON state file you can inspect or back up, with a
+  consecutive-day review streak shown in `wortwerk stats`
+- **Coloured feedback** — correct/wrong answers are green/red on a terminal;
+  disable with `--no-color` or the `NO_COLOR` environment variable
 - **Forgiving answer checking** — case, whitespace, and umlaut
   transliteration (`Strasse` for `Straße`, `schoen` for `schön`) are accepted
 - **Your own words** — import custom vocabulary from CSV into a deck file
@@ -70,6 +73,12 @@ Modes are `article`, `translation`, and `mixed`. Add `--seed 7` for a
 reproducible question order, or `--answers "das;friend;der"` to run a
 scripted, non-interactive session (answers are semicolon-separated).
 
+On a terminal, feedback is coloured (green for correct, red for wrong).
+Pass `--no-color` to `quiz` or `review`, or set the `NO_COLOR`
+environment variable, to turn colours off — useful in plain terminals and
+CI logs. Output is always plain when it is not a terminal (for example
+when piped to a file).
+
 ### Review with spaced repetition
 
 ```bash
@@ -79,7 +88,9 @@ wortwerk review --count 20
 Cards you answer correctly move to the next Leitner box and come back
 later (1, 3, 7, 14, then 30 days); a wrong answer sends a card back to
 box 1. Progress is stored in `~/.wortwerk/state.json` by default — use
-`--state path/to/state.json` to keep it elsewhere.
+`--state path/to/state.json` to keep it elsewhere. Reviewing on
+consecutive days builds a streak (shown by `wortwerk stats`); missing a
+day resets it.
 
 ### Browse and search vocabulary
 
@@ -107,6 +118,9 @@ Vocabulary: 101 words
   Articles: der 36, die 41, das 24
 Review state: no reviews yet — run `wortwerk review` to start.
 ```
+
+After reviewing, `stats` also shows tracked/due cards, box distribution,
+accuracy, and your current review streak in days.
 
 ### Add your own words
 
