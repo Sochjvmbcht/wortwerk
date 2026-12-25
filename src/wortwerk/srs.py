@@ -33,6 +33,27 @@ class CardState:
 @dataclass
 class ReviewState:
     cards: dict[str, CardState] = field(default_factory=dict)
+    streak_days: int = 0
+    last_review_date: Optional[str] = None
+
+    def current_streak(self, today: Optional[date] = None) -> int:
+        """Consecutive review days ending today or yesterday; 0 if a day was missed."""
+        today = today or date.today()
+        if not self.last_review_date:
+            return 0
+        last = date.fromisoformat(self.last_review_date)
+        if last == today or last == today - timedelta(days=1):
+            return self.streak_days
+        return 0
+
+    def _update_streak(self, today: date) -> None:
+        if self.last_review_date == today.isoformat():
+            self.streak_days = max(1, self.streak_days)
+        elif self.last_review_date == (today - timedelta(days=1)).isoformat():
+            self.streak_days += 1
+        else:
+            self.streak_days = 1
+        self.last_review_date = today.isoformat()
 
     def card_for(self, word: Word) -> CardState:
         return self.cards.setdefault(word.word, CardState())
@@ -50,6 +71,7 @@ class ReviewState:
             card.incorrect += 1
         card.due = (today + timedelta(days=BOX_INTERVALS[card.box])).isoformat()
         card.last_reviewed = today.isoformat()
+        self._update_streak(today)
         return card
 
     def due_words(
@@ -90,10 +112,16 @@ class ReviewState:
             "correct": correct,
             "incorrect": incorrect,
             "accuracy": (correct / total) if total else None,
+            "streak": self.current_streak(today),
+            "last_review_date": self.last_review_date,
         }
 
     def to_dict(self) -> dict[str, object]:
-        return {"cards": {name: asdict(card) for name, card in sorted(self.cards.items())}}
+        return {
+            "cards": {name: asdict(card) for name, card in sorted(self.cards.items())},
+            "streak_days": self.streak_days,
+            "last_review_date": self.last_review_date,
+        }
 
     @classmethod
     def from_dict(cls, data: object) -> "ReviewState":
@@ -113,7 +141,16 @@ class ReviewState:
                 incorrect=int(raw.get("incorrect", 0)),
                 last_reviewed=raw.get("last_reviewed"),
             )
-        return cls(cards=cards)
+        # Old state files have no streak fields; derive a starting point
+        # from the most recent card review so they still load sensibly.
+        last_review_date = data.get("last_review_date")
+        streak_days = int(data.get("streak_days", 0))
+        if last_review_date is None:
+            reviewed = [c.last_reviewed for c in cards.values() if c.last_reviewed]
+            if reviewed:
+                last_review_date = max(reviewed)
+                streak_days = max(1, streak_days)
+        return cls(cards=cards, streak_days=streak_days, last_review_date=last_review_date)
 
     @classmethod
     def load(cls, path: Path) -> "ReviewState":
